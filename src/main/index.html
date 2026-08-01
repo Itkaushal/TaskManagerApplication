@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Task Manager</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+          font-family: Arial, sans-serif;
+          background: #f4f5f7;
+          padding: 30px 15px;
+        }
+        .container {
+          max-width: 700px;
+          margin: 0 auto;
+        }
+        h1 {
+          text-align: center;
+          color: #2c3e50;
+          margin-bottom: 20px;
+        }
+
+        /* ---- Form ---- */
+        .form-box {
+          background: #fff;
+          padding: 20px;
+          border-radius: 8px;
+          box-shadow: 0 1px 4px rgba(0,0,0,0.1);
+          margin-bottom: 25px;
+        }
+        .form-box input, .form-box select, .form-box textarea {
+          width: 100%;
+          padding: 8px;
+          margin-bottom: 10px;
+          border: 1px solid #ccc;
+          border-radius: 4px;
+          font-size: 14px;
+        }
+        .form-box button {
+          background: #2c7be5;
+          color: #fff;
+          border: none;
+          padding: 10px 18px;
+          border-radius: 4px;
+          cursor: pointer;
+          font-size: 14px;
+        }
+        .form-box button:hover { background: #1a5fc0; }
+        #cancelEditBtn {
+          background: #888;
+          margin-left: 8px;
+          display: none;
+        }
+
+        /* ---- Filters ---- */
+        .filters {
+          display: flex;
+          gap: 10px;
+          margin-bottom: 15px;
+          flex-wrap: wrap;
+        }
+        .filters input, .filters select {
+          padding: 7px;
+          border: 1px solid #ccc;
+          border-radius: 4px;
+        }
+        .filters input { flex: 1; min-width: 150px; }
+
+        /* ---- Task list ---- */
+        .task {
+          background: #fff;
+          padding: 14px 16px;
+          border-radius: 6px;
+          margin-bottom: 10px;
+          box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+          border-left: 5px solid #ccc;
+        }
+        .task.PENDING { border-left-color: #e67e22; }
+        .task.IN_PROGRESS { border-left-color: #2c7be5; }
+        .task.COMPLETED { border-left-color: #27ae60; }
+
+        .task-title { font-weight: bold; font-size: 16px; color: #222; }
+        .task-desc { color: #555; font-size: 14px; margin: 4px 0; }
+        .task-meta { font-size: 12px; color: #888; }
+
+        .task-actions { margin-top: 8px; }
+        .task-actions button {
+          font-size: 12px;
+          padding: 5px 10px;
+          margin-right: 6px;
+          border: none;
+          border-radius: 4px;
+          cursor: pointer;
+        }
+        .edit-btn { background: #ffd166; }
+        .delete-btn { background: #ef476f; color: #fff; }
+
+        .status-badge {
+          display: inline-block;
+          font-size: 11px;
+          padding: 2px 8px;
+          border-radius: 10px;
+          color: #fff;
+          margin-left: 6px;
+        }
+        .status-badge.PENDING { background: #e67e22; }
+        .status-badge.IN_PROGRESS { background: #2c7be5; }
+        .status-badge.COMPLETED { background: #27ae60; }
+
+        #emptyMsg { text-align: center; color: #999; padding: 20px; }
+        #errorMsg {
+          background: #ffe0e0; color: #c0392b; padding: 10px;
+          border-radius: 4px; margin-bottom: 15px; display: none;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>📋 Task Manager</h1>
+
+    <div id="errorMsg"></div>
+
+    <!-- Add / Edit Form -->
+    <div class="form-box">
+        <input type="hidden" id="taskId">
+        <input type="text" id="title" placeholder="Task title *">
+        <textarea id="description" placeholder="Description" rows="2"></textarea>
+        <select id="status">
+            <option value="PENDING">PENDING</option>
+            <option value="IN_PROGRESS">IN_PROGRESS</option>
+            <option value="COMPLETED">COMPLETED</option>
+        </select>
+        <input type="date" id="dueDate">
+        <button id="saveBtn" onclick="saveTask()">Add Task</button>
+        <button id="cancelEditBtn" onclick="cancelEdit()">Cancel</button>
+    </div>
+
+    <!-- Filters -->
+    <div class="filters">
+        <input type="text" id="searchBox" placeholder="Search by title..." oninput="loadTasks()">
+        <select id="statusFilter" onchange="loadTasks()">
+            <option value="">All Status</option>
+            <option value="PENDING">PENDING</option>
+            <option value="IN_PROGRESS">IN_PROGRESS</option>
+            <option value="COMPLETED">COMPLETED</option>
+        </select>
+    </div>
+
+    <!-- Task List -->
+    <div id="taskList"></div>
+    <div id="emptyMsg" style="display:none;">No tasks found. Add one above 👆</div>
+</div>
+
+<script>
+    // Change this if your backend runs on a different host/port
+    const API_URL = "http://localhost:8080/api/tasks";
+
+    document.addEventListener("DOMContentLoaded", loadTasks);
+
+    function showError(msg) {
+      const box = document.getElementById("errorMsg");
+      box.textContent = msg;
+      box.style.display = "block";
+      setTimeout(() => box.style.display = "none", 4000);
+    }
+
+    async function loadTasks() {
+      try {
+        const search = document.getElementById("searchBox").value.trim();
+        const statusFilter = document.getElementById("statusFilter").value;
+
+        let url = API_URL;
+        if (search) {
+          url = `${API_URL}/search?keyword=${encodeURIComponent(search)}`;
+        } else if (statusFilter) {
+          url = `${API_URL}/status/${statusFilter}`;
+        }
+
+        const res = await fetch(url);
+        if (!res.ok) throw new Error("Failed to fetch tasks");
+        const tasks = await res.json();
+        renderTasks(tasks);
+      } catch (err) {
+        showError("Backend se connect nahi ho paya. Kya Spring Boot app chal raha hai? (" + err.message + ")");
+      }
+    }
+
+    function renderTasks(tasks) {
+      const list = document.getElementById("taskList");
+      const emptyMsg = document.getElementById("emptyMsg");
+      list.innerHTML = "";
+
+      if (!tasks || tasks.length === 0) {
+        emptyMsg.style.display = "block";
+        return;
+      }
+      emptyMsg.style.display = "none";
+
+      tasks.forEach(task => {
+        const div = document.createElement("div");
+        div.className = `task ${task.status}`;
+        div.innerHTML = `
+          <div class="task-title">${escapeHtml(task.title)}
+            <span class="status-badge ${task.status}">${task.status}</span>
+          </div>
+          <div class="task-desc">${escapeHtml(task.description || "")}</div>
+          <div class="task-meta">Due: ${task.dueDate || "—"} | Created: ${task.createdDate || "—"}</div>
+          <div class="task-actions">
+            <button class="edit-btn" onclick='editTask(${JSON.stringify(task)})'>Edit</button>
+            <button class="delete-btn" onclick="deleteTask(${task.id})">Delete</button>
+          </div>
+        `;
+        list.appendChild(div);
+      });
+    }
+
+    function escapeHtml(str) {
+      const d = document.createElement("div");
+      d.textContent = str;
+      return d.innerHTML;
+    }
+
+    async function saveTask() {
+      const id = document.getElementById("taskId").value;
+      const title = document.getElementById("title").value.trim();
+      const description = document.getElementById("description").value.trim();
+      const status = document.getElementById("status").value;
+      const dueDate = document.getElementById("dueDate").value || null;
+
+      if (!title) {
+        showError("Title is required");
+        return;
+      }
+
+      const payload = { title, description, status, dueDate };
+
+      try {
+        let res;
+        if (id) {
+          res = await fetch(`${API_URL}/${id}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+        } else {
+          res = await fetch(API_URL, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+        }
+
+        if (!res.ok) throw new Error("Save failed (status " + res.status + ")");
+        resetForm();
+        loadTasks();
+      } catch (err) {
+        showError(err.message);
+      }
+    }
+
+    function editTask(task) {
+      document.getElementById("taskId").value = task.id;
+      document.getElementById("title").value = task.title;
+      document.getElementById("description").value = task.description || "";
+      document.getElementById("status").value = task.status;
+      document.getElementById("dueDate").value = task.dueDate || "";
+      document.getElementById("saveBtn").textContent = "Update Task";
+      document.getElementById("cancelEditBtn").style.display = "inline-block";
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function cancelEdit() {
+      resetForm();
+    }
+
+    function resetForm() {
+      document.getElementById("taskId").value = "";
+      document.getElementById("title").value = "";
+      document.getElementById("description").value = "";
+      document.getElementById("status").value = "PENDING";
+      document.getElementById("dueDate").value = "";
+      document.getElementById("saveBtn").textContent = "Add Task";
+      document.getElementById("cancelEditBtn").style.display = "none";
+    }
+
+    async function deleteTask(id) {
+      if (!confirm("Delete this task?")) return;
+      try {
+        const res = await fetch(`${API_URL}/${id}`, { method: "DELETE" });
+        if (!res.ok) throw new Error("Delete failed");
+        loadTasks();
+      } catch (err) {
+        showError(err.message);
+      }
+    }
+</script>
+
+</body>
+</html>
